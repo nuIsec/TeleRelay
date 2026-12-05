@@ -1,0 +1,13 @@
+node_modules/
+.next/
+dist/
+coverage/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+uploads/
+*.session*
+*.sqlite*
+.playwright-cli/

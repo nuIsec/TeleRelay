@@ -1,0 +1,6 @@
+{
+  "name": "TeleRelay",
+  "description": "منصة احترافية لإدارة حسابات Telegram، استخراج معرفات المستخدمين، وإدارة دعوات القنوات عبر MTProto بتشفير AES-256-GCM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

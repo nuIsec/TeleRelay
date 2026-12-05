@@ -1,0 +1,24 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { jsonErrorResponse, requireAuthenticatedRequest } from '@/lib/api-guards';
+import { stopUserInvitationJob } from '@/services/invitation.service';
+
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireAuthenticatedRequest(req);
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  const jobId = Number.parseInt(id, 10);
+  if (!Number.isInteger(jobId) || jobId <= 0) {
+    return NextResponse.json({ error: 'معرف العملية غير صالح.' }, { status: 400 });
+  }
+
+  try {
+    const job = await stopUserInvitationJob(auth.user.id, jobId);
+    return NextResponse.json({ job });
+  } catch (err) {
+    return jsonErrorResponse(err, 404, 'تعذر إيقاف عملية الإضافة.');
+  }
+}

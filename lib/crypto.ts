@@ -137,3 +137,51 @@ export function maskPhoneNumber(phone: string): string {
   const stars = '*'.repeat(Math.max(3, cleaned.length - 7));
   return `${prefix}${stars}${suffix}`;
 }
+
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 64;
+
+function scryptAsync(password: string, salt: string, n: number, r: number, p: number, keylen: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, { N: n, r, p }, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey);
+    });
+  });
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+    throw new Error('INVALID_PASSWORD_LENGTH');
+  }
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = await scryptAsync(password, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P, SCRYPT_KEYLEN);
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived.toString('hex')}`;
+}
+
+export async function verifyPassword(password: string, storedHash: string | null | undefined): Promise<boolean> {
+  if (!storedHash || typeof password !== 'string' || password.length === 0 || password.length > 128) {
+    return false;
+  }
+  const parts = storedHash.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') {
+    return false;
+  }
+  const n = Number.parseInt(parts[1], 10);
+  const r = Number.parseInt(parts[2], 10);
+  const p = Number.parseInt(parts[3], 10);
+  const salt = parts[4];
+  const expectedHex = parts[5];
+  if (!Number.isInteger(n) || !Number.isInteger(r) || !Number.isInteger(p) || !salt || !/^[0-9a-f]+$/i.test(expectedHex)) {
+    return false;
+  }
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  const derived = await scryptAsync(password, salt, n, r, p, expectedBuf.length);
+  if (derived.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(derived, expectedBuf);
+}
+

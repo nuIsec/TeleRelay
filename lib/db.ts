@@ -69,6 +69,20 @@ export async function ensureSchema(): Promise<void> {
       await pool.query(stmt);
     }
 
+    const [cols] = await pool.query<RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'users'
+         AND COLUMN_NAME = 'password_hash'
+       LIMIT 1`
+    );
+    if (cols.length === 0) {
+      await pool.query(
+        `ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NULL AFTER avatar_url`
+      );
+    }
+
     schemaInitialized = true;
   })().catch((err) => {
     schemaInitPromise = null;

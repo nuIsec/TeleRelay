@@ -77,13 +77,15 @@ node -e "console.log('SESSION_SECRET=' + require('crypto').randomBytes(32).toStr
 
 ---
 
-## 2. Google Login (OAuth 2.0) Details
+## 2. User Authentication (Email/Password & Google OAuth 2.0)
 
-TeleRelay uses official Google OAuth 2.0 (`google-auth-library`) exclusively for standard user accounts (`role = 'user'`). Google OAuth never grants admin permissions; administrators authenticate separately via `/login-admin` using a single-use SMTP magic link sent only to `ADMIN_EMAIL`.
+TeleRelay supports standard user registration and sign-in via **Email & Password** (`scrypt` salted password hashing stored in MySQL `users.password_hash`) as well as **Google OAuth 2.0** (`google-auth-library`), strictly assigning `role = 'user'`. Neither method ever grants admin permissions; administrators authenticate separately via `/login-admin` using a single-use SMTP magic link sent only to `ADMIN_EMAIL`.
 
-### Application OAuth Endpoints
-- **Initiate Sign-In**: `GET /api/auth/google`
-- **OAuth Callback**: `GET /api/auth/google/callback`
+### Application Auth Endpoints
+- **Register (Email & Password)**: `POST /api/auth/register`
+- **Sign In (Email & Password)**: `POST /api/auth/login`
+- **Initiate Google Sign-In**: `GET /api/auth/google`
+- **Google OAuth Callback**: `GET /api/auth/google/callback`
 - **Current Session Info**: `GET /api/auth/me`
 - **Logout**: `POST /api/auth/logout`
 

@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const errorParam = req.nextUrl.searchParams.get('error');
 
   if (errorParam || !code || !state) {
-    return NextResponse.redirect(new URL('/?auth_error=oauth_cancelled', baseUrl));
+    return NextResponse.redirect(new URL('/?auth_notice=oauth_cancelled', baseUrl));
   }
 
   const stateCookie = req.cookies.get(OAUTH_STATE_COOKIE_NAME)?.value;
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
       err instanceof Error && err.message === 'USER_ACCOUNT_DISABLED'
         ? 'account_disabled'
         : 'oauth_failed';
-    const res = NextResponse.redirect(new URL(`/?auth_error=${codeKey}`, baseUrl));
+    const res = NextResponse.redirect(new URL(`/?auth_notice=${codeKey}`, baseUrl));
     res.cookies.set(OAUTH_STATE_COOKIE_NAME, '', buildCookieOptions(isHttpsRequest(req), 0));
     return res;
   }

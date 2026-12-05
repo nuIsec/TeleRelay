@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
       req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ||
       (isHttpsRequest(req) ? 'https' : 'http');
     const requestOrigin = forwardedHost ? `${forwardedProto}://${forwardedHost}` : req.nextUrl.origin;
-    const fallbackUrl = new URL('/?auth_error=oauth_not_configured', getAppUrl(requestOrigin));
+    const fallbackUrl = new URL('/?auth_notice=oauth_not_configured', getAppUrl(requestOrigin));
     return NextResponse.redirect(fallbackUrl);
   }
 }

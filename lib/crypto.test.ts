@@ -5,9 +5,11 @@ import {
   decryptSensitiveText,
   encryptSensitiveText,
   generateSecureToken,
+  hashPassword,
   hashToken,
   maskPhoneNumber,
   timingSafeEqualStrings,
+  verifyPassword,
 } from './crypto';
 
 const TEST_KEY_HEX = crypto.randomBytes(32).toString('hex');
@@ -80,4 +82,16 @@ test('Token hashing and timing-safe equality work accurately', () => {
 
 test('Phone masking hides middle digits while preserving prefix and suffix', () => {
   assert.equal(maskPhoneNumber('+201012345678'), '+201******678');
+});
+
+test('scrypt password hashing creates unique salts and verifies accurately', async () => {
+  const h1 = await hashPassword('StrongPass123');
+  const h2 = await hashPassword('StrongPass123');
+
+  assert.notEqual(h1, h2);
+  assert.ok(h1.startsWith('scrypt$'));
+  assert.equal(await verifyPassword('StrongPass123', h1), true);
+  assert.equal(await verifyPassword('WrongPass123', h1), false);
+  assert.equal(await verifyPassword('StrongPass123', 'invalid-format'), false);
+  assert.equal(await verifyPassword('StrongPass123', null), false);
 });

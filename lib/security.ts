@@ -129,6 +129,30 @@ export const adminEmailSchema = z
   .email('صيغة البريد الإلكتروني غير صالحة.')
   .max(254);
 
+export const accountPasswordSchema = z
+  .string()
+  .min(8, 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.')
+  .max(128, 'كلمة المرور طويلة جدًا.')
+  .refine(
+    (val) => /[a-zA-Z\u0600-\u06FF]/.test(val) && /[0-9]/.test(val),
+    'يجب أن تحتوي كلمة المرور على حرف واحد ورقم واحد على الأقل.'
+  );
+
+export const emailRegisterSchema = z.object({
+  email: adminEmailSchema,
+  password: accountPasswordSchema,
+  name: z
+    .string()
+    .trim()
+    .max(120, 'الاسم طويل جدًا.')
+    .optional(),
+});
+
+export const emailLoginSchema = z.object({
+  email: adminEmailSchema,
+  password: z.string().min(1, 'كلمة المرور مطلوبة.').max(128),
+});
+
 /**
  * Parses and normalizes Telegram channel/group targets while blocking SSRF/arbitrary URLs.
  */

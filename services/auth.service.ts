@@ -4,7 +4,13 @@ import type { NextRequest, NextResponse } from 'next/server';
 import { OAuth2Client } from 'google-auth-library';
 import type { RowDataPacket } from 'mysql2/promise';
 import { executeSql, isMysqlConfigured, queryOne, writeAuditLog } from '@/lib/db';
-import { generateSecureToken, hashToken, timingSafeEqualStrings } from '@/lib/crypto';
+import {
+  generateSecureToken,
+  hashPassword,
+  hashToken,
+  timingSafeEqualStrings,
+  verifyPassword,
+} from '@/lib/crypto';
 import { getAppUrl, getSubsystemConfigStatus } from '@/lib/env';
 import { getClientIp, isHttpsRequest } from '@/lib/security';
 
@@ -40,6 +46,7 @@ interface UserRow extends RowDataPacket {
   email: string;
   name: string | null;
   avatar_url: string | null;
+  password_hash: string | null;
   role: 'user' | 'admin';
   is_disabled: number;
 }
@@ -327,3 +334,133 @@ export function clearSessionCookie(res: NextResponse, req: NextRequest): void {
   const https = isHttpsRequest(req);
   res.cookies.set(SESSION_COOKIE_NAME, '', buildCookieOptions(https, 0));
 }
+
+const DUMMY_PASSWORD_HASH =
+  'scrypt$16384$8$1$00000000000000000000000000000000$00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
+
+export async function registerWithEmailPassword(params: {
+  req: NextRequest;
+  email: string;
+  password: string;
+  name?: string;
+}): Promise<{ cookieValue: string; user: AuthenticatedUser }> {
+  if (!isMysqlConfigured()) {
+    throw new Error('DATABASE_NOT_CONFIGURED');
+  }
+  getSessionSigningSecret();
+
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const displayName =
+    params.name && params.name.trim().length > 0
+      ? params.name.trim().slice(0, 255)
+      : normalizedEmail.split('@')[0].slice(0, 255);
+
+  const existing = await queryOne<UserRow>(
+    `SELECT id, google_sub, email, password_hash, is_disabled
+     FROM users
+     WHERE email = ?
+     LIMIT 1`,
+    [normalizedEmail]
+  );
+
+  if (existing) {
+    throw new Error('EMAIL_ALREADY_REGISTERED');
+  }
+
+  const passwordHash = await hashPassword(params.password);
+  const insertRes = await executeSql(
+    `INSERT INTO users (email, name, password_hash, role, last_login_at)
+     VALUES (?, ?, ?, 'user', UTC_TIMESTAMP())`,
+    [normalizedEmail, displayName, passwordHash]
+  );
+
+  const userId = Number(insertRes.insertId);
+  const ipAddress = getClientIp(params.req);
+  const userAgent = params.req.headers.get('user-agent') || '';
+
+  const session = await createUserSession({
+    userId,
+    sessionRole: 'user',
+    ipAddress,
+    userAgent,
+  });
+
+  await writeAuditLog({
+    userId,
+    level: 'info',
+    category: 'auth.register_email',
+    message: 'User registered via email and password',
+    ipAddress,
+  });
+
+  const user = await getAuthenticatedUserFromCookieValue(session.cookieValue);
+  if (!user) {
+    throw new Error('SESSION_CREATION_FAILED');
+  }
+
+  return { cookieValue: session.cookieValue, user };
+}
+
+export async function loginWithEmailPassword(params: {
+  req: NextRequest;
+  email: string;
+  password: string;
+}): Promise<{ cookieValue: string; user: AuthenticatedUser }> {
+  if (!isMysqlConfigured()) {
+    throw new Error('DATABASE_NOT_CONFIGURED');
+  }
+  getSessionSigningSecret();
+
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const existing = await queryOne<UserRow>(
+    `SELECT id, email, name, avatar_url, password_hash, role, is_disabled
+     FROM users
+     WHERE email = ?
+     LIMIT 1`,
+    [normalizedEmail]
+  );
+
+  const hashToCheck = existing?.password_hash || DUMMY_PASSWORD_HASH;
+  const passwordValid = await verifyPassword(params.password, hashToCheck);
+
+  if (!existing || !existing.password_hash || !passwordValid) {
+    throw new Error('INVALID_CREDENTIALS');
+  }
+
+  if (existing.is_disabled === 1) {
+    throw new Error('USER_ACCOUNT_DISABLED');
+  }
+
+  const userId = Number(existing.id);
+  const ipAddress = getClientIp(params.req);
+  const userAgent = params.req.headers.get('user-agent') || '';
+
+  await executeSql(
+    `UPDATE users SET last_login_at = UTC_TIMESTAMP() WHERE id = ?`,
+    [userId]
+  );
+
+  // Strictly mint 'user' session role (admins must authenticate via /login-admin)
+  const session = await createUserSession({
+    userId,
+    sessionRole: 'user',
+    ipAddress,
+    userAgent,
+  });
+
+  await writeAuditLog({
+    userId,
+    level: 'info',
+    category: 'auth.login_email',
+    message: 'User signed in via email and password',
+    ipAddress,
+  });
+
+  const user = await getAuthenticatedUserFromCookieValue(session.cookieValue);
+  if (!user) {
+    throw new Error('SESSION_CREATION_FAILED');
+  }
+
+  return { cookieValue: session.cookieValue, user };
+}
+

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { NextRequest } from 'next/server';
 import {
   checkRateLimit,
+  emailLoginSchema,
+  emailRegisterSchema,
   normalizeTelegramTarget,
   phoneSchema,
   resetRateLimitsForTests,
@@ -80,4 +82,33 @@ test('Admin email matching strictly validates against ADMIN_EMAIL', () => {
   assert.equal(isMatchingAdminEmail('attacker@telerelay.example'), false);
   delete process.env.ADMIN_EMAIL;
   assert.equal(isMatchingAdminEmail('admin@telerelay.example'), false);
+});
+
+test('Email registration and login schemas validate credentials strictly', () => {
+  const validReg = emailRegisterSchema.safeParse({
+    email: 'User@Example.COM ',
+    password: 'MyPassword123',
+    name: 'Omar',
+  });
+  assert.equal(validReg.success, true);
+  if (validReg.success) {
+    assert.equal(validReg.data.email, 'user@example.com');
+  }
+
+  assert.equal(
+    emailRegisterSchema.safeParse({ email: 'user@example.com', password: 'short1' }).success,
+    false
+  );
+  assert.equal(
+    emailRegisterSchema.safeParse({ email: 'user@example.com', password: 'onlyletters' }).success,
+    false
+  );
+  assert.equal(
+    emailRegisterSchema.safeParse({ email: 'not-an-email', password: 'ValidPass1' }).success,
+    false
+  );
+  assert.equal(
+    emailLoginSchema.safeParse({ email: 'user@example.com', password: 'x' }).success,
+    true
+  );
 });
